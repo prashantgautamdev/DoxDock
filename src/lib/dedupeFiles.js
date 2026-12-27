@@ -1,24 +1,36 @@
 // Shared file-batch de-duplication for the "add files" flows.
 
-/** Identity of a file for duplicate detection: same name AND same size. */
-const keyOf = (file) => `${file.name}:${file.size}`
+/**
+ * Build a stable identity from the file name, size, and content. Name and size
+ * alone are not sufficient: different documents can legitimately share both.
+ */
+async function keyOf(file) {
+  const contents = await file.arrayBuffer()
+  const digest = await crypto.subtle.digest('SHA-256', contents)
+  const hash = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
+  return `${file.name}:${file.size}:${hash}`
+}
 
 /**
  * Split an incoming batch into the files worth adding and a count of the ones
- * skipped as duplicates. A file is a duplicate if it matches (name + size) one
- * already in `existing` OR one earlier in the same batch, so a selection that
- * repeats a file adds it only once. Order of the kept files is preserved.
+ * skipped as duplicates. A file is a duplicate if its name, size, and content
+ * match one already in `existing` OR one earlier in the same batch. Order of
+ * the kept files is preserved.
  *
  * @param {File[]} existing - files already in the list
  * @param {File[]} incoming - the newly selected batch
- * @returns {{ unique: File[], skipped: number }}
+ * @returns {Promise<{ unique: File[], skipped: number }>}
  */
-export function dedupeFiles(existing, incoming) {
-  const seen = new Set(existing.map(keyOf))
+export async function dedupeFiles(existing, incoming) {
+  const existingKeys = await Promise.all(existing.map(keyOf))
+  const seen = new Set(existingKeys)
   const unique = []
   let skipped = 0
+
   for (const file of incoming) {
-    const key = keyOf(file)
+    const key = await keyOf(file)
     if (seen.has(key)) {
       skipped += 1
       continue
@@ -26,6 +38,7 @@ export function dedupeFiles(existing, incoming) {
     seen.add(key)
     unique.push(file)
   }
+
   return { unique, skipped }
 }
 
