@@ -17,9 +17,9 @@ export default function AlternatePdf() {
   const [reverseSecond, setReverseSecond] = useState(false)
   const { running, progress, error, result, run, reset } = useJob()
   const { trackFiles } = useRecentFiles()
-  const add = (incoming) => {
+  const add = async (incoming) => {
     const pdfs = incoming.filter(isPdf)
-    const { unique, skipped } = dedupeFiles(files, pdfs)
+    const { unique, skipped } = await dedupeFiles(files, pdfs)
     setNotice(skippedNotice(skipped))
     if (unique.length === 0) return
     setFiles((prev) => [...prev, ...unique])
